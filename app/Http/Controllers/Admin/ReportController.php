@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Controller;
 use App\Models\Generation;
 use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Http\Request;
