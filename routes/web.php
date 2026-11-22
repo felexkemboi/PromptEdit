@@ -24,4 +24,19 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
+
+Route::middleware('auth')->group(function () {
+    Route::get('/generate', [\App\Http\Controllers\GenerateController::class, 'index'])->name('generate.index');
+    Route::post('/generate/estimate', [\App\Http\Controllers\GenerateController::class, 'estimate'])->name('generate.estimate');
+    Route::post('/generate', [\App\Http\Controllers\GenerateController::class, 'store'])->name('generate.store');
+
+    Route::get('/history', [\App\Http\Controllers\HistoryController::class, 'index'])->name('history.index');
+});
+
+
+
+Route::post('/webhooks/pixelforge', \App\Http\Controllers\Webhooks\PixelforgeWebhookController::class)->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class]);
+
+
+
 require __DIR__.'/auth.php';
