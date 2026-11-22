@@ -3,6 +3,7 @@
 namespace App\Services\Generation;
 
 use App\Models\Generation;
+use App\Services\CreditLedger;
 use App\Services\PixelforgePricing;
 
 final class GenerationFinalizer
