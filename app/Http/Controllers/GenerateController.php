@@ -11,12 +11,15 @@ use Inertia\Inertia;
 
 class GenerateController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        /** @var \App\Models\User $user */
+        $user = $request->user();
+
         return Inertia::render('Generate', [
             'sizes' => array_keys(config('pixelforge.multipliers.size')),
             'qualities' => array_keys(config('pixelforge.multipliers.quality')),
-            'balance' => auth()->user()->credit_balance_micros,
+            'balance' => $user->credit_balance_micros,
         ]);
     }
 
