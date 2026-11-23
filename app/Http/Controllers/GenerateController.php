@@ -8,6 +8,7 @@ use App\Services\TokenEstimator;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use \App\Exceptions\InsufficientCreditsException;
 
 class GenerateController extends Controller
 {
@@ -23,38 +24,39 @@ class GenerateController extends Controller
         ]);
     }
 
-    public function estimate(Request $request, PixelforgePricing $pricing)
-    {
-        $data = $request->validate([
-            'prompt' => 'required|string|max:4000',
-            'size' => 'required|string',
-            'quality' => 'required|string',
-        ]);
+public function estimate(Request $request, PixelforgePricing $pricing)
+{
+    $data = $request->validate([
+        'prompt'  => 'required|string|max:4000',
+        'quality' => 'required|in:low,medium,high',
+        // size kept for symmetry but not used by the pricing engine yet
+        'size'    => 'required|in:1024x1024,1536x1024,1024x1536',
+    ]);
 
-        $tokens = TokenEstimator::forPrompt($data['prompt']);
-        $estimate = $pricing->estimate($tokens, $data['size'], $data['quality']);
+    $tokens = TokenEstimator::forPrompt($data['prompt']);
+    $estimate = $pricing->estimate($tokens, $data['quality']);
 
-        return response()->json([
-            'user_micros' => $estimate['user_micros'],
-            'user_dollars' => Money::toDollars($estimate['user_micros']),
-        ]);
-    }
+    return response()->json([
+        'user_micros'  => $estimate['user_micros'],
+        'user_dollars' => Money::toDollars($estimate['user_micros']),
+    ]);
+}
 
     public function store(Request $request, GenerationService $service)
     {
         $data = $request->validate([
-            'prompt' => 'required|string|max:4000',
-            'size' => 'required|string',
-            'quality' => 'required|string',
-            'reference_image_urls' => 'array|max:3',
-            'reference_image_urls.*' => 'url',
+            'prompt'                => 'required|string|max:4000',
+            'size'                  => 'required|in:1024x1024,1536x1024,1024x1536',
+            'quality'               => 'required|in:low,medium,high',
+            'reference_image_urls'  => 'array|max:3',
+            'reference_image_urls.*'=> 'url',
         ]);
 
         try {
             $gen = $service->submit($request->user(), $data);
         }  catch (InsufficientCreditsException $e) {
-    return back()->withErrors(['prompt' => $e->getMessage()]);
-}
+            return back()->withErrors(['prompt' => $e->getMessage()]);
+        }
 
         return redirect()->route('history.index')->with('new_generation_id', $gen->id);
     }
