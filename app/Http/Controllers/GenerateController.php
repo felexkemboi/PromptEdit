@@ -52,9 +52,9 @@ class GenerateController extends Controller
 
         try {
             $gen = $service->submit($request->user(), $data);
-        } catch (\DomainException $e) {
-            return back()->withErrors(['prompt' => $e->getMessage()]);
-        }
+        }  catch (InsufficientCreditsException $e) {
+    return back()->withErrors(['prompt' => $e->getMessage()]);
+}
 
         return redirect()->route('history.index')->with('new_generation_id', $gen->id);
     }

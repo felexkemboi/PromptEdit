@@ -28,7 +28,7 @@ final class GenerationService
 
         return DB::transaction(function () use ($user, $input, $estimate) {
             if (config('features.balances') && $user->credit_balance_micros < $estimate['user_micros']) {
-                throw new \DomainException('Insufficient credits.');
+                throw new \App\Exceptions\InsufficientCreditsException();
             }
 
             $gen = $user->generations()->create([
