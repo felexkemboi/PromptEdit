@@ -1,36 +1,35 @@
 <?php
 
 return [
-    'base_url' => env('PIXELFORGE_BASE_URL', 'https://api.pixelforge.example'),
-    'api_key' => env('PIXELFORGE_API_KEY'),
+    'base_url'       => env('PIXELFORGE_BASE_URL', 'https://pixelforge.promptedit.dev'),
+    'api_key'        => env('PIXELFORGE_API_KEY'),
     'webhook_secret' => env('PIXELFORGE_WEBHOOK_SECRET'),
 
-    // Markup we charge users on top of Pixelforge's cost
     'markup_percent' => 25,
 
-    // Per-1k-token rates — fill in from the docs
+    // Rates in USD per million tokens, from the API docs Pricing section.
+    // Also returned by Pixelforge on every generation response — we trust
+    // the API's value for actual billing, and use these for the pre-submit
+    // estimate. Keep in sync manually if the API ever changes them.
     'rates' => [
-        'input_per_1k' => env('PIXELFORGE_INPUT_RATE', '0.001'),
-        'output_per_1k' => env('PIXELFORGE_OUTPUT_RATE', '0.004'),
+        'input_text_tokens'  => env('PIXELFORGE_RATE_INPUT_TEXT',  '5.00'),
+        'input_image_tokens' => env('PIXELFORGE_RATE_INPUT_IMAGE', '10.00'),
+        'output_tokens'      => env('PIXELFORGE_RATE_OUTPUT',      '40.00'),
+        'reasoning_tokens'   => env('PIXELFORGE_RATE_REASONING',   '12.50'),
     ],
 
-    // Optional multipliers per size/quality — fill in from docs if applicable
-    'multipliers' => [
-        'size' => [
-            '256x256' => 1.0,
-            '512x512' => 1.5,
-            '1024x1024' => 2.5,
-        ],
-        'quality' => [
-            'standard' => 1.0,
-            'hd' => 1.5,
-        ],
-    ],
+    'sizes'     => ['1024x1024', '1536x1024', '1024x1536'],
+    'qualities' => ['low', 'medium', 'high'],
 
-    // Expected output tokens for the *estimate* (real value unknown until completion)
+    // Heuristic expected output tokens for the ESTIMATE only. The one
+    // completed sample (1024x1024, high) had 4300 output + 1385 reasoning.
+    // Scale linearly for lower quality. Real value is read from usage on
+    // completion, so estimates may be off by up to 2x — that's disclosed
+    // in the UI.
     'expected_output_tokens' => [
-        '256x256' => ['standard' => 200, 'hd' => 400],
-        '512x512' => ['standard' => 400, 'hd' => 800],
-        '1024x1024' => ['standard' => 800, 'hd' => 1600],
+        'low'    => 1100,
+        'medium' => 2200,
+        'high'   => 4300,
     ],
+    'expected_reasoning_ratio' => 0.322,
 ];
