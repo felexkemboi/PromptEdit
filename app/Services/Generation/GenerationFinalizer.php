@@ -15,23 +15,27 @@ final class GenerationFinalizer
      */
 public function succeed(Generation $gen, array $data): void
 {
-    if ($gen->isTerminal()) {
-        return;
-    }
+    if ($gen->isTerminal()) return;
 
     $usage = $data['usage'] ?? [];
-    $rates = $data['rates'] ?? config('pixelforge.rates'); // fallback to config if webhook omits rates
-
+    $rates = $data['rates'] ?? null;
+    if (!$rates) {
+        // fallback to config rates
+        $rates = config('pixelforge.rates');
+    }
     $cost = $this->pricing->actual($usage, $rates);
 
+    $inputText = (int)($usage['input_text_tokens'] ?? 0);
+    $inputImage = (int)($usage['input_image_tokens'] ?? 0);
+
     $gen->update([
-        'status'               => 'succeeded',
-        'input_tokens'         => ($usage['input_text_tokens'] ?? 0) + ($usage['input_image_tokens'] ?? 0),
-        'output_tokens'        => $usage['output_tokens'] ?? 0,
+        'status' => 'succeeded',
+        'input_tokens' => $inputText + $inputImage,
+        'output_tokens' => (int)($usage['output_tokens'] ?? 0),
         'provider_cost_micros' => $cost['provider_micros'],
-        'actual_cost_micros'   => $cost['user_micros'],
-        'output_image_url'     => $data['output']['image_url'] ?? null,
-        'completed_at'         => now(),
+        'actual_cost_micros' => $cost['user_micros'],
+        'output_image_url' => $data['output']['image_url'] ?? null,
+        'completed_at' => now(),
     ]);
 
     if (config('features.balances')) {
@@ -39,23 +43,17 @@ public function succeed(Generation $gen, array $data): void
     }
 }
 
-    /**
-     * Mark failed. Free. MUST be called inside a transaction with the row locked.
-     */
-    public function fail(Generation $gen, string $message): void
-    {
-        if ($gen->isTerminal()) {
-            return;
-        }
-
-        $gen->update([
-            'status' => 'failed',
-            'error_message' => $message,
-            'provider_cost_micros' => 0,
-            'actual_cost_micros' => 0,
-            'completed_at' => now(),
-        ]);
-    }
+public function fail(Generation $gen, string $message): void
+{
+    if ($gen->isTerminal()) return;
+    $gen->update([
+        'status' => 'failed',
+        'error_message' => $message,
+        'provider_cost_micros' => 0,
+        'actual_cost_micros' => 0,
+        'completed_at' => now(),
+    ]);
+}
 
     /** Only advance queued → processing; never regress a terminal state. */
     public function markProcessing(Generation $gen): void
