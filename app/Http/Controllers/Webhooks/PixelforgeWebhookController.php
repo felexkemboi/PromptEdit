@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Models\WebhookEvent;
 use App\Services\Pixelforge\PixelforgeWebhookProcessor;
 use App\Services\Pixelforge\WebhookVerifier;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use App\Models\WebhookEvent;
 
 final class PixelforgeWebhookController extends Controller
 {
@@ -31,15 +31,15 @@ final class PixelforgeWebhookController extends Controller
             DB::transaction(function () use ($eventId, $payload, $processor) {
                 $event = WebhookEvent::create([
                     'provider_event_id' => $eventId,
-                    'type' => $payload['type'] ?? 'unknown',
-                    'payload' => $payload,
+                    'type'              => $payload['type'] ?? 'unknown',
+                    'payload'           => $payload,
                 ]);
 
                 $processor->process($event);
                 $event->update(['processed_at' => now()]);
             });
         } catch (QueryException $e) {
-            if ($e->getCode() === '23505') { // pgsql unique violation
+            if ($e->getCode() === '23505') {
                 return response('duplicate', 200);
             }
             throw $e;

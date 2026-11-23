@@ -12,9 +12,11 @@ final class PixelforgeWebhookProcessor
 
     public function process(WebhookEvent $event): void
     {
-        $data = $event->payload['data'] ?? [];
-        // TODO: confirm field name from docs — could be 'generation_id', 'id', etc.
-        $providerId = $data['generation_id'] ?? $data['id'] ?? null;
+        $payload = $event->payload;
+        $type = $payload['type'] ?? '';
+        $data = $payload['data'] ?? [];
+
+        $providerId = $data['id'] ?? $data['generation_id'] ?? null;
         if (! $providerId) {
             return;
         }
@@ -23,14 +25,25 @@ final class PixelforgeWebhookProcessor
             ->lockForUpdate()
             ->first();
         if (! $gen) {
-            return; // unknown — logged by the outer transaction
+            return;
         }
 
-        match ($event->payload['type'] ?? null) {
+        $normalized = [
+            'usage'  => $data['usage'] ?? null,
+            'rates'  => $data['rates'] ?? null,
+            'output' => isset($data['image_url'])
+                ? ['image_url' => $data['image_url']]
+                : ($data['output'] ?? null),
+            'error'  => is_string($data['error'] ?? null)
+                ? $data['error']
+                : ($data['error']['message'] ?? null),
+        ];
+
+        match ($type) {
             'generation.processing' => $this->finalizer->markProcessing($gen),
-            'generation.succeeded' => $this->finalizer->succeed($gen, $data),
-            'generation.failed' => $this->finalizer->fail($gen, $data['error'] ?? 'failed'),
-            default => null,
+            'generation.succeeded'  => $this->finalizer->succeed($gen, $normalized),
+            'generation.failed'     => $this->finalizer->fail($gen, $normalized['error'] ?? 'Generation failed'),
+            default                 => null,
         };
     }
 }

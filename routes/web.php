@@ -4,6 +4,8 @@ use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+use App\Http\Controllers\Webhooks\PixelforgeWebhookController;
+
 
 Route::get('/', function () {
     return Inertia::render('Welcome', [
@@ -24,6 +26,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
+
+Route::post('/webhooks/pixelforge', PixelforgeWebhookController::class)
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class]);
 
 Route::middleware('auth')->group(function () {
     Route::get('/generate', [\App\Http\Controllers\GenerateController::class, 'index'])->name('generate.index');

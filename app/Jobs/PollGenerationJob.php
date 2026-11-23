@@ -9,9 +9,9 @@ use App\Services\Pixelforge\PixelforgeException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Queue\InteractsWithQueue;
 
 class PollGenerationJob implements ShouldQueue
 {
@@ -36,20 +36,31 @@ class PollGenerationJob implements ShouldQueue
             return;
         }
 
-        DB::transaction(function () use ($gen, $resp, $finalizer) {
+        $shouldRetry = false;
+
+        DB::transaction(function () use ($gen, $resp, $finalizer, &$shouldRetry) {
             $locked = Generation::lockForUpdate()->find($gen->id);
             if (! $locked || $locked->isTerminal()) {
                 return;
             }
-            match ($resp['status']) {
-                'succeeded' => $finalizer->succeed($locked, $resp),
-                'failed' => $finalizer->fail($locked, $resp['error'] ?? 'failed'),
-                'processing' => $finalizer->markProcessing($locked),
-                default => null,
-            };
+
+            switch ($resp['status']) {
+                case 'succeeded':
+                    $finalizer->succeed($locked, $resp);
+                    break;
+                case 'failed':
+                    $finalizer->fail($locked, $resp['error'] ?? 'Generation failed');
+                    break;
+                case 'processing':
+                    $finalizer->markProcessing($locked);
+                    $shouldRetry = true;
+                    break;
+                default:
+                    $shouldRetry = true;
+            }
         });
 
-        if (! $gen->fresh()->isTerminal()) {
+        if ($shouldRetry) {
             $this->release(now()->addSeconds(10));
         }
     }
