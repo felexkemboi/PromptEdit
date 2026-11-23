@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\WebhookEvent;
 use App\Services\Pixelforge\PixelforgeWebhookProcessor;
 use App\Services\Pixelforge\WebhookVerifier;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -38,11 +38,8 @@ final class PixelforgeWebhookController extends Controller
                 $processor->process($event);
                 $event->update(['processed_at' => now()]);
             });
-        } catch (QueryException $e) {
-            if ($e->getCode() === '23505') {
-                return response('duplicate', 200);
-            }
-            throw $e;
+        } catch (UniqueConstraintViolationException $e) {
+            return response('duplicate', 200);
         }
 
         return response('ok', 200);
