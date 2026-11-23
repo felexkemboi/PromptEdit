@@ -2,10 +2,10 @@
 
 namespace App\Services\Pixelforge;
 
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use App\Services\Pixelforge\PixelforgeException;
-
 
 final class PixelforgeClient
 {
@@ -17,27 +17,30 @@ final class PixelforgeClient
     public static function fromConfig(): self
     {
         return new self(
-            config('pixelforge.base_url'),
-            config('pixelforge.api_key'),
+            (string) config('pixelforge.base_url'),
+            (string) config('pixelforge.api_key'),
         );
     }
 
     /**
-     * Submit a generation request.
+     * Submit a generation.
      *
-     * @return array{ id: string, status: string }  // normalized
+     * @param array{prompt:string,size:string,quality:string,reference_image_urls?:array} $input
+     * @return array{id:string,status:string}
      * @throws PixelforgeException
      */
     public function createGeneration(array $input, string $idempotencyKey): array
     {
         $resp = $this->request()
+            // Idempotency-Key prevents double-submits if the network drops
+            // after Pixelforge accepted the request. Verify the exact header
+            // name in the docs — some providers use "Idempotency-Key",
+            // others "X-Idempotency-Key".
             ->withHeaders(['Idempotency-Key' => $idempotencyKey])
             ->post('/v1/generations', [
-                // TODO: map $input to Pixelforge's field names from the docs.
-                // Expected something like:
-                'prompt' => $input['prompt'],
-                'size' => $input['size'],
-                'quality' => $input['quality'],
+                'prompt'           => $input['prompt'],
+                'size'             => $input['size'],
+                'quality'          => $input['quality'],
                 'reference_images' => $input['reference_image_urls'] ?? [],
             ]);
 
@@ -45,19 +48,26 @@ final class PixelforgeClient
             throw PixelforgeException::fromResponse($resp);
         }
 
-        $data = $resp->json();
+        $data = $resp->json() ?? [];
 
-        // TODO: verify field names from docs. Normalize to {id, status}.
+        // TODO: verify the identifier field. Likely "id"; Pixazo-style
+        // APIs use "request_id". Normalize to "id" either way.
+        $id = $data['id']
+            ?? $data['request_id']
+            ?? $data['generation_id']
+            ?? throw new PixelforgeException('Pixelforge create response missing id');
+
         return [
-            'id' => $data['id'] ?? throw new PixelforgeException('Missing id in create response'),
-            'status' => $data['status'] ?? 'queued',
+            'id'     => (string) $id,
+            'status' => (string) ($data['status'] ?? 'queued'),
         ];
     }
 
     /**
-     * Fetch a generation's current state.
+     * Poll a generation's current state.
      *
-     * @return array{ status: string, usage?: array, output?: array, error?: string }
+     * @return array{status:string, usage?:array, output?:array, error?:string}
+     * @throws PixelforgeException
      */
     public function getGeneration(string $providerId): array
     {
@@ -67,19 +77,31 @@ final class PixelforgeClient
             throw PixelforgeException::fromResponse($resp);
         }
 
-        $data = $resp->json();
+        $data = $resp->json() ?? [];
 
-        // TODO: verify field names from docs. Normalize.
+        // Pixelforge might wrap the payload in "data" or return it at the top.
+        $body = $data['data'] ?? $data;
+
+        // TODO: confirm status values. Common: "queued", "processing",
+        // "succeeded", "failed". Pixevo uses "completed" instead of
+        // "succeeded" — normalize both here.
+        $status = (string) ($body['status'] ?? 'unknown');
+        if ($status === 'completed') {
+            $status = 'succeeded';
+        }
+
         return [
-            'status' => $data['status'] ?? 'unknown',
-            'usage' => $data['usage'] ?? null,
-            'output' => $data['output'] ?? null,
-            'error' => $data['error'] ?? null,
+            'status' => $status,
+            'usage'  => $body['usage'] ?? null,
+            'rates'  => $body['rates'] ?? null,
+            'output' => isset($body['image_url'])   ? ['image_url' => $body['image_url']]: ($body['output'] ?? null),
+            'error'  => is_string($body['error'] ?? null) ? $body['error'] : null,
         ];
+
     }
 
     /**
-     * Usage report for the admin reconciliation.
+     * Usage report for reconciliation (stretch goal).
      */
     public function getUsage(array $query = []): array
     {
@@ -89,26 +111,39 @@ final class PixelforgeClient
             throw PixelforgeException::fromResponse($resp);
         }
 
-        return $resp->json();
+        return $resp->json() ?? [];
     }
 
-    private function request()
+    private function request(): PendingRequest
     {
         return Http::baseUrl($this->baseUrl)
+            // TODO: confirm auth style. Pixelforge.ai uses "Authorization:
+            // Bearer pf_live_...". Pixazo uses "Ocp-Apim-Subscription-Key".
+            // Use whichever the docs say. withToken() sends Bearer.
             ->withToken($this->apiKey)
             ->acceptJson()
+            ->asJson()
             ->timeout(30)
-            ->retry(3, function (int $attempt, \Throwable $e) {
-                // Retry on 429 and 5xx only — never on 4xx client errors
-                if ($e instanceof \Illuminate\Http\Client\RequestException) {
-                    $status = $e->response?->status() ?? 0;
-                    return $status === 429 || $status >= 500;
-                }
-                return true; // network errors — retry
-            }, throw: true)
-            ->beforeSending(fn ($req) => Log::debug('pixelforge request', [
-                'method' => $req->method(),
-                'url' => $req->url(),
-            ]));
+            // Retry on 429, 5xx, and network errors. Never retry 4xx client
+            // errors — a bad prompt will not get better on retry.
+            ->retry(
+                times: 3,
+                sleepMilliseconds: fn (int $attempt) => 250 * (2 ** $attempt),
+                when: function (\Throwable $e) {
+                    if ($e instanceof \Illuminate\Http\Client\RequestException) {
+                        $status = $e->response?->status() ?? 0;
+                        return $status === 429 || $status >= 500;
+                    }
+                    return true; // network error
+                },
+                throw: true,
+            )
+            ->beforeSending(function ($request) {
+                // Never log the Authorization header. Log only method + URL.
+                Log::debug('pixelforge request', [
+                    'method' => $request->method(),
+                    'url'    => $request->url(),
+                ]);
+            });
     }
 }
