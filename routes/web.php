@@ -45,3 +45,14 @@ Route::post('/webhooks/pixelforge', \App\Http\Controllers\Webhooks\PixelforgeWeb
 
 
 require __DIR__.'/auth.php';
+
+use App\Http\Controllers\GenerateController;
+use App\Http\Controllers\HistoryController;
+
+Route::middleware('auth')->group(function () {
+    Route::get('/generate', [GenerateController::class, 'index'])->name('generate.index');
+    Route::post('/generate/estimate', [GenerateController::class, 'estimate'])->name('generate.estimate');
+    Route::post('/generate', [GenerateController::class, 'store'])->name('generate.store');
+
+    Route::get('/history', [HistoryController::class, 'index'])->name('history.index');
+});

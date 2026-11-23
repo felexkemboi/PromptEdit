@@ -1,115 +1,170 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { useForm, Link } from '@inertiajs/vue3'
 import axios from 'axios'
 
-const props = defineProps<{ sizes: string[]; qualities: string[]; balance: number }>()
+const props = defineProps<{
+  sizes: string[]
+  qualities: string[]
+  balance: number
+  balancesEnabled: boolean
+}>()
 
-const prompt = ref('')
-const size = ref(props.sizes[0] ?? '512x512')
-const quality = ref(props.qualities[0] ?? 'standard')
-const referenceUrls = ref<string[]>([])
-const estimateDollars = ref<string | null>(null)
-const estimateMicros = ref(0)
-const estimating = ref(false)
-const submitting = ref(false)
-const error = ref<string | null>(null)
-
-let debounce: ReturnType<typeof setTimeout> | null = null
-watch([prompt, size, quality], () => {
-  if (debounce) clearTimeout(debounce)
-  debounce = setTimeout(refreshEstimate, 250)
+const form = useForm({
+  prompt: '',
+  size: props.sizes[0] ?? '1024x1024',
+  quality: props.qualities[1] ?? 'medium',
+  reference_image_urls: [] as string[],
 })
 
+const estimate = ref<{ user_micros: number; user_dollars: string } | null>(null)
+const estimating = ref(false)
+const estimateError = ref<string | null>(null)
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+
+function scheduleEstimate() {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(refreshEstimate, 300)
+}
+
 async function refreshEstimate() {
-  if (!prompt.value.trim()) { estimateDollars.value = null; return }
+  if (!form.prompt.trim()) {
+    estimate.value = null
+    return
+  }
   estimating.value = true
+  estimateError.value = null
   try {
     const { data } = await axios.post('/generate/estimate', {
-      prompt: prompt.value, size: size.value, quality: quality.value,
+      prompt: form.prompt,
+      size: form.size,
+      quality: form.quality,
     })
-    estimateDollars.value = data.user_dollars
-    estimateMicros.value = data.user_micros
-  } finally { estimating.value = false }
+    estimate.value = data
+  } catch {
+    estimateError.value = 'Could not calculate estimate.'
+  } finally {
+    estimating.value = false
+  }
 }
 
-function addReference() { referenceUrls.value.push('') }
-function removeReference(i: number) { referenceUrls.value.splice(i, 1) }
+watch(() => [form.prompt, form.size, form.quality], scheduleEstimate)
 
-async function submit() {
-  if (submitting.value) return
-  submitting.value = true
-  error.value = null
-  try {
-    await router.post('/generate', {
-      prompt: prompt.value,
-      size: size.value,
-      quality: quality.value,
-      reference_image_urls: referenceUrls.value.filter(Boolean),
-    })
-  } catch (e: any) {
-    error.value = e?.response?.data?.errors?.prompt?.[0] ?? 'Something went wrong'
-  } finally { submitting.value = false }
+onBeforeUnmount(() => {
+  if (debounceTimer) clearTimeout(debounceTimer)
+})
+
+function addReference() {
+  if (form.reference_image_urls.length < 3) form.reference_image_urls.push('')
+}
+function removeReference(i: number) {
+  form.reference_image_urls.splice(i, 1)
 }
 
-const canAfford = () => estimateMicros.value <= props.balance
+const canAfford = computed(() => {
+  if (!props.balancesEnabled) return true
+  if (!estimate.value) return true
+  return estimate.value.user_micros <= props.balance
+})
+
+const dollar = (micros: number) => '$' + (micros / 1_000_000).toFixed(6)
+
+function submit() {
+  form
+    .transform((data) => ({
+      ...data,
+      reference_image_urls: data.reference_image_urls.filter((u) => u.trim()),
+    }))
+    .post('/generate', { preserveScroll: true })
+}
 </script>
 
 <template>
-  <div class="max-w-2xl mx-auto p-6 space-y-4">
-    <h1 class="text-2xl font-semibold">Generate an image</h1>
-
-    <div class="text-sm text-gray-600">
-      Balance: <span class="font-mono">${{ (balance / 1_000_000).toFixed(4) }}</span>
+  <div class="max-w-2xl mx-auto p-6 space-y-6">
+    <div class="flex items-center justify-between">
+      <h1 class="text-2xl font-semibold">Generate an image</h1>
+      <Link href="/history" class="text-sm text-blue-600 hover:underline">View history →</Link>
     </div>
 
-    <textarea v-model="prompt" rows="5" placeholder="Describe what you want..."
-      class="w-full border rounded p-3 font-mono text-sm" />
-
-    <div class="grid grid-cols-2 gap-4">
-      <label class="block">
-        <span class="text-sm">Size</span>
-        <select v-model="size" class="w-full border rounded p-2">
-          <option v-for="s in sizes" :key="s" :value="s">{{ s }}</option>
-        </select>
-      </label>
-      <label class="block">
-        <span class="text-sm">Quality</span>
-        <select v-model="quality" class="w-full border rounded p-2">
-          <option v-for="q in qualities" :key="q" :value="q">{{ q }}</option>
-        </select>
-      </label>
+    <div v-if="balancesEnabled" class="text-sm text-gray-600">
+      Balance:
+      <span class="font-mono">{{ dollar(balance) }}</span>
     </div>
 
-    <div>
-      <button type="button" @click="addReference" class="text-sm text-blue-600">+ Add reference image URL</button>
-      <div v-for="(u, i) in referenceUrls" :key="i" class="flex gap-2 mt-2">
-        <input v-model="referenceUrls[i]" type="url" placeholder="https://..." class="flex-1 border rounded p-2 text-sm" />
-        <button type="button" @click="removeReference(i)" class="text-red-600 text-sm">Remove</button>
+    <form @submit.prevent="submit" class="space-y-5">
+      <div>
+        <label class="block text-sm font-medium mb-1">Prompt</label>
+        <textarea
+          v-model="form.prompt"
+          rows="5"
+          placeholder="A red cube on a marble table, soft lighting..."
+          class="w-full border rounded p-3 font-mono text-sm"
+        />
+        <p v-if="form.errors.prompt" class="text-sm text-red-600 mt-1">
+          {{ form.errors.prompt }}
+        </p>
       </div>
-    </div>
 
-    <div class="border rounded p-4 bg-gray-50">
-      <div class="text-xs uppercase text-gray-500">Estimated cost</div>
-      <div class="text-2xl font-mono">
-        <span v-if="estimating">calculating…</span>
-        <span v-else-if="estimateDollars">≈ ${{ estimateDollars }}</span>
-        <span v-else class="text-gray-400">Enter a prompt</span>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Size</label>
+          <select v-model="form.size" class="w-full border rounded p-2">
+            <option v-for="s in sizes" :key="s" :value="s">{{ s }}</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Quality</label>
+          <select v-model="form.quality" class="w-full border rounded p-2">
+            <option v-for="q in qualities" :key="q" :value="q">{{ q }}</option>
+          </select>
+        </div>
       </div>
-      <div class="text-xs text-gray-500 mt-1">Estimate — final charge depends on actual token usage.</div>
-      <div v-if="estimateMicros > 0 && !canAfford()" class="text-xs text-red-600 mt-1">
-        You don't have enough credits for this generation.
+
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label class="block text-sm font-medium">Reference images (optional)</label>
+          <button
+            type="button"
+            @click="addReference"
+            :disabled="form.reference_image_urls.length >= 3"
+            class="text-sm text-blue-600 disabled:text-gray-400"
+          >
+            + Add URL
+          </button>
+        </div>
+        <div v-for="(_, i) in form.reference_image_urls" :key="i" class="flex gap-2 mt-2">
+          <input
+            v-model="form.reference_image_urls[i]"
+            type="url"
+            placeholder="https://..."
+            class="flex-1 border rounded p-2 text-sm"
+          />
+          <button type="button" @click="removeReference(i)" class="text-sm text-red-600">Remove</button>
+        </div>
       </div>
-    </div>
 
-    <div v-if="error" class="text-red-600 text-sm">{{ error }}</div>
+      <div class="border rounded p-4 bg-gray-50">
+        <div class="text-xs uppercase tracking-wide text-gray-500 mb-1">Estimated cost</div>
+        <div class="text-2xl font-mono">
+          <span v-if="estimating" class="text-gray-400">calculating…</span>
+          <span v-else-if="estimate">≈ {{ estimate.user_dollars }}</span>
+          <span v-else class="text-gray-400">Enter a prompt</span>
+        </div>
+        <div class="text-xs text-gray-500 mt-1">
+          Estimate only — final cost depends on actual token usage from Pixelforge.
+        </div>
+        <div v-if="!canAfford" class="text-sm text-red-600 mt-2">
+          You don't have enough credits for this generation.
+        </div>
+      </div>
 
-    <button
-      :disabled="submitting || !prompt.trim() || (estimateMicros > 0 && !canAfford())"
-      @click="submit"
-      class="w-full bg-black text-white rounded p-3 font-medium disabled:opacity-50"
-    >
-      {{ submitting ? 'Submitting…' : 'Generate' }}
-    </button>
+      <button
+        type="submit"
+        :disabled="form.processing || !form.prompt.trim() || !canAfford"
+        class="w-full bg-black text-white rounded p-3 font-medium disabled:opacity-50"
+      >
+        {{ form.processing ? 'Submitting…' : 'Generate' }}
+      </button>
+    </form>
   </div>
 </template>

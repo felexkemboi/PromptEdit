@@ -29,6 +29,7 @@ const showingNavigationDropdown = ref(false);
                                 </Link>
                             </div>
 
+
                             <!-- Navigation Links -->
                             <div
                                 class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex"
@@ -39,6 +40,14 @@ const showingNavigationDropdown = ref(false);
                                 >
                                     Dashboard
                                 </NavLink>
+
+                                <NavLink :href="route('generate.index')" :active="route().current('generate.*')">
+  Generate
+</NavLink>
+<NavLink :href="route('history.index')" :active="route().current('history.*')">
+  History
+</NavLink>
+
                             </div>
                         </div>
 

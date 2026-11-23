@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { onMounted, onBeforeUnmount } from 'vue'
+import { Link, router } from '@inertiajs/vue3'
 
-const props = defineProps<{ generations: any; hasPending: boolean }>()
+const props = defineProps<{
+  generations: { data: any[]; links: any[] }
+  hasPending: boolean
+  status?: string
+}>()
 
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -14,46 +18,82 @@ function startPolling() {
 }
 
 onMounted(startPolling)
-onBeforeUnmount(() => { if (timer) clearInterval(timer) })
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+})
 
-const rows = computed(() => props.generations.data)
+const dollar = (micros: number | null) =>
+  micros === null || micros === undefined ? '—' : '$' + (micros / 1_000_000).toFixed(6)
 
-function fmtMicros(m: number | null): string {
-  if (m === null || m === undefined) return '—'
-  return '$' + (m / 1_000_000).toFixed(6)
-}
-function statusColor(s: string) {
-  return ({
-    queued: 'bg-gray-200 text-gray-800',
-    processing: 'bg-blue-100 text-blue-800',
-    succeeded: 'bg-green-100 text-green-800',
-    failed: 'bg-red-100 text-red-800',
-  } as any)[s] ?? ''
-}
+const statusColor = (s: string) =>
+  ({
+    queued: 'bg-gray-100 text-gray-700',
+    processing: 'bg-blue-100 text-blue-700',
+    succeeded: 'bg-green-100 text-green-700',
+    failed: 'bg-red-100 text-red-700',
+  }[s] ?? 'bg-gray-100 text-gray-700')
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto p-6">
-    <h1 class="text-2xl font-semibold mb-4">History</h1>
+  <div class="max-w-4xl mx-auto p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <h1 class="text-2xl font-semibold">History</h1>
+      <Link href="/generate" class="text-sm text-blue-600 hover:underline">← New generation</Link>
+    </div>
+
+    <div v-if="status" class="text-sm p-3 rounded bg-blue-50 text-blue-800">{{ status }}</div>
+
+    <div v-if="generations.data.length === 0" class="text-gray-500 text-center py-12">
+      No generations yet.
+    </div>
+
     <div class="space-y-3">
-      <div v-for="g in rows" :key="g.id" class="border rounded p-4 flex gap-4 items-start">
-        <div class="w-32 h-32 flex-shrink-0 bg-gray-100 rounded overflow-hidden flex items-center justify-center">
-          <img v-if="g.output_image_url" :src="g.output_image_url" class="w-full h-full object-cover" />
-          <span v-else class="text-xs text-gray-400">pending</span>
+      <div
+        v-for="g in generations.data"
+        :key="g.id"
+        class="border rounded p-4 flex gap-4 items-start bg-white"
+      >
+        <div
+          class="w-32 h-32 flex-shrink-0 bg-gray-100 rounded overflow-hidden flex items-center justify-center"
+        >
+          <img
+            v-if="g.output_image_url"
+            :src="g.output_image_url"
+            class="w-full h-full object-cover"
+            alt=""
+          />
+          <span v-else class="text-xs text-gray-400 text-center px-2">
+            {{ g.status === 'failed' ? 'failed' : 'pending' }}
+          </span>
         </div>
+
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2 mb-1">
-            <span :class="['text-xs px-2 py-0.5 rounded', statusColor(g.status)]">{{ g.status }}</span>
+            <span :class="['text-xs px-2 py-0.5 rounded font-medium', statusColor(g.status)]">
+              {{ g.status }}
+            </span>
             <span class="text-xs text-gray-500">{{ g.size }} · {{ g.quality }}</span>
           </div>
-          <div class="font-mono text-sm truncate">{{ g.prompt }}</div>
-          <div v-if="g.error_message" class="text-xs text-red-600 mt-1">{{ g.error_message }}</div>
-          <div class="text-sm mt-2 flex gap-4">
-            <span>Est: <span class="font-mono">{{ fmtMicros(g.estimated_cost_micros) }}</span></span>
-            <span v-if="g.actual_cost_micros !== null">
-              Actual: <span class="font-mono">{{ fmtMicros(g.actual_cost_micros) }}</span>
+
+          <div class="font-mono text-sm line-clamp-2">{{ g.prompt }}</div>
+
+          <div v-if="g.error_message" class="text-sm text-red-600 mt-2">
+            {{ g.error_message }}
+          </div>
+
+          <div class="text-sm mt-3 flex flex-wrap gap-4 text-gray-700">
+            <span>
+              Est: <span class="font-mono">{{ dollar(g.estimated_cost_micros) }}</span>
             </span>
-            <span v-if="g.status === 'failed'" class="text-green-700 text-xs">Free</span>
+            <span v-if="g.actual_cost_micros !== null">
+              Actual: <span class="font-mono">{{ dollar(g.actual_cost_micros) }}</span>
+            </span>
+            <span v-if="g.status === 'failed'" class="text-xs text-green-700 font-medium">
+              Free
+            </span>
+            <span v-if="g.status !== 'succeeded' && g.status !== 'failed'" class="text-xs text-gray-400">
+              Charged on completion
+            </span>
           </div>
         </div>
       </div>
