@@ -2,7 +2,6 @@
 
 namespace App\Services\Pixelforge;
 
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 
 final class PixelforgeException extends \RuntimeException
@@ -15,39 +14,16 @@ final class PixelforgeException extends \RuntimeException
         parent::__construct($message);
     }
 
-    /**
-     * Build from a plain Laravel Response (success path that turned out non-2xx).
-     */
     public static function fromResponse(Response $resp): self
     {
+        $body = $resp->json();
         return new self(
-            self::extractMessage($resp->json()),
+            self::extractMessage($body),
             $resp->status(),
-            $resp->json(),
+            $body,
         );
     }
 
-    /**
-     * Build from the RequestException that `retry(throw: true)` raises on
-     * non-retryable HTTP errors. This is the path the client actually hits
-     * when Pixelforge returns 4xx — the exception escapes before we can
-     * inspect $resp->successful().
-     */
-    public static function fromRequestException(RequestException $e): self
-    {
-        $resp = $e->response;
-        return new self(
-            self::extractMessage($resp->json()),
-            $resp->status(),
-            $resp->json(),
-        );
-    }
-
-    /**
-     * Pixelforge error body shape: {"error": {"message": "...", ...}}.
-     * Fall through a few plausible shapes so an unexpected payload still
-     * produces a usable message rather than an empty string.
-     */
     private static function extractMessage(?array $body): string
     {
         if (! is_array($body)) {

@@ -1,127 +1,75 @@
 <?php
 
-namespace App\Services\Pixelforge;
+namespace Tests\Unit;
 
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\RequestException;
+use App\Services\Pixelforge\PixelforgeClient;
+use App\Services\Pixelforge\PixelforgeException;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use Tests\TestCase;
 
-final class PixelforgeClient
+class PixelforgeClientTest extends TestCase
 {
-    public function __construct(
-        private readonly string $baseUrl,
-        private readonly string $apiKey,
-    ) {}
-
-    public static function fromConfig(): self
+    public function test_create_generation_normalizes_id(): void
     {
-        return new self(
-            (string) config('pixelforge.base_url'),
-            (string) config('pixelforge.api_key'),
+        Http::fake([
+            "*/v1/generations" => Http::response(["id" => "gen_123", "status" => "queued"]),
+        ]);
+
+        $client = new PixelforgeClient("https://fake.test", "key");
+        $result = $client->createGeneration(
+            ["prompt" => "x", "size" => "1024x1024", "quality" => "high"],
+            "idem-1"
+        );
+
+        $this->assertSame("gen_123", $result["id"]);
+        $this->assertSame("queued", $result["status"]);
+    }
+
+    public function test_create_generation_throws_on_error(): void
+    {
+        Http::fake([
+            "*/v1/generations" => Http::response(["error" => ["message" => "nope"]], 400),
+        ]);
+
+        $client = new PixelforgeClient("https://fake.test", "key");
+
+        $this->expectException(PixelforgeException::class);
+        $client->createGeneration(
+            ["prompt" => "x", "size" => "1024x1024", "quality" => "high"],
+            "idem-2"
         );
     }
 
-    /**
-     * @param array{prompt:string,size:string,quality:string,reference_image_urls?:array} $input
-     * @return array{id:string,status:string}
-     * @throws PixelforgeException
-     */
-    public function createGeneration(array $input, string $idempotencyKey): array
+    public function test_get_generation_normalizes_top_level_image_url(): void
     {
-        try {
-            $resp = $this->request()
-                ->withHeaders(['Idempotency-Key' => $idempotencyKey])
-                ->post('/v1/generations', [
-                    'prompt'           => $input['prompt'],
-                    'size'             => $input['size'],
-                    'quality'          => $input['quality'],
-                    'reference_images' => $input['reference_image_urls'] ?? [],
-                ]);
-        } catch (RequestException $e) {
-            throw PixelforgeException::fromRequestException($e);
-        }
+        Http::fake([
+            "*/v1/generations/gen_123" => Http::response([
+                "id" => "gen_123",
+                "status" => "succeeded",
+                "usage" => [
+                    "input_text_tokens" => 3,
+                    "input_image_tokens" => 0,
+                    "output_tokens" => 4300,
+                    "reasoning_tokens" => 1385,
+                    "total_tokens" => 5688,
+                ],
+                "rates" => [
+                    "input_text_tokens" => "5.00",
+                    "input_image_tokens" => "10.00",
+                    "output_tokens" => "40.00",
+                    "reasoning_tokens" => "12.50",
+                ],
+                "image_url" => "https://img.test/1.png",
+                "error" => null,
+            ]),
+        ]);
 
-        $data = $resp->json() ?? [];
-        $id = $data['id'] ?? null;
-        if (! $id) {
-            throw new PixelforgeException('Pixelforge create response missing id', $resp->status(), $data);
-        }
+        $client = new PixelforgeClient("https://fake.test", "key");
+        $result = $client->getGeneration("gen_123");
 
-        return [
-            'id'     => (string) $id,
-            'status' => (string) ($data['status'] ?? 'queued'),
-        ];
-    }
-
-    /**
-     * @return array{status:string,usage:?array,rates:?array,output:?array,error:?string}
-     * @throws PixelforgeException
-     */
-    public function getGeneration(string $providerId): array
-    {
-        try {
-            $resp = $this->request()->get("/v1/generations/{$providerId}");
-        } catch (RequestException $e) {
-            throw PixelforgeException::fromRequestException($e);
-        }
-
-        $body = $resp->json() ?? [];
-
-        $status = (string) ($body['status'] ?? 'unknown');
-        if ($status === 'completed') {
-            $status = 'succeeded';
-        }
-
-        return [
-            'status' => $status,
-            'usage'  => $body['usage'] ?? null,
-            'rates'  => $body['rates'] ?? null,
-            'output' => isset($body['image_url'])
-                ? ['image_url' => $body['image_url']]
-                : null,
-            'error'  => is_string($body['error'] ?? null) ? $body['error'] : null,
-        ];
-    }
-
-    /**
-     * @throws PixelforgeException
-     */
-    public function getUsage(array $query = []): array
-    {
-        try {
-            $resp = $this->request()->get('/v1/usage', $query);
-        } catch (RequestException $e) {
-            throw PixelforgeException::fromRequestException($e);
-        }
-
-        return $resp->json() ?? [];
-    }
-
-    private function request(): PendingRequest
-    {
-        return Http::baseUrl($this->baseUrl)
-            ->withToken($this->apiKey)
-            ->acceptJson()
-            ->asJson()
-            ->timeout(30)
-            ->retry(
-                times: 3,
-                sleepMilliseconds: fn (int $attempt) => 250 * (2 ** $attempt),
-                when: function (\Throwable $e) {
-                    if ($e instanceof RequestException) {
-                        $status = $e->response->status();
-                        return $status === 429 || $status >= 500;
-                    }
-                    return true; // network error
-                },
-                throw: true,
-            )
-            ->beforeSending(function ($request) {
-                Log::debug('pixelforge request', [
-                    'method' => $request->method(),
-                    'url'    => $request->url(),
-                ]);
-            });
+        $this->assertSame("succeeded", $result["status"]);
+        $this->assertSame("https://img.test/1.png", $result["output"]["image_url"]);
+        $this->assertSame(4300, $result["usage"]["output_tokens"]);
+        $this->assertSame("40.00", $result["rates"]["output_tokens"]);
     }
 }
