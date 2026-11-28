@@ -33,6 +33,7 @@ class PollGenerationJob implements ShouldQueue
         } catch (PixelforgeException $e) {
             Log::warning('poll failed', ['id' => $this->generationId, 'msg' => $e->getMessage()]);
             $this->release(now()->addSeconds(30));
+
             return;
         }
 

@@ -31,8 +31,8 @@ final class PixelforgeWebhookController extends Controller
             DB::transaction(function () use ($eventId, $payload, $processor) {
                 $event = WebhookEvent::create([
                     'provider_event_id' => $eventId,
-                    'type'              => $payload['type'] ?? 'unknown',
-                    'payload'           => $payload,
+                    'type' => $payload['type'] ?? 'unknown',
+                    'payload' => $payload,
                 ]);
 
                 $processor->process($event);

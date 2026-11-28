@@ -2,6 +2,7 @@
 
 namespace App\Services\Generation;
 
+use App\Exceptions\InsufficientCreditsException;
 use App\Jobs\PollGenerationJob;
 use App\Models\Generation;
 use App\Models\User;
@@ -26,29 +27,30 @@ final class GenerationService
 
         return DB::transaction(function () use ($user, $input, $estimate) {
             if (config('features.balances') && $user->credit_balance_micros < $estimate['user_micros']) {
-                throw new \DomainException('Insufficient credits for this generation.');
+                throw new InsufficientCreditsException;
             }
 
             $gen = $user->generations()->create([
-                'prompt'                => $input['prompt'],
-                'size'                  => $input['size'],
-                'quality'               => $input['quality'],
-                'reference_image_urls'  => $input['reference_image_urls'] ?? [],
-                'status'                => 'queued',
+                'prompt' => $input['prompt'],
+                'size' => $input['size'],
+                'quality' => $input['quality'],
+                'reference_image_urls' => $input['reference_image_urls'] ?? [],
+                'status' => 'queued',
                 'estimated_cost_micros' => $estimate['user_micros'],
             ]);
 
             try {
-                $resp = $this->client->createGeneration($input, "gen-{$gen->id}-" . Str::uuid());
+                $resp = $this->client->createGeneration($input, "gen-{$gen->id}-".Str::uuid());
                 $gen->update(['provider_request_id' => $resp['id']]);
             } catch (PixelforgeException $e) {
                 $gen->update([
-                    'status'               => 'failed',
-                    'error_message'        => $e->userMessage(),
-                    'actual_cost_micros'   => 0,
+                    'status' => 'failed',
+                    'error_message' => $e->userMessage(),
+                    'actual_cost_micros' => 0,
                     'provider_cost_micros' => 0,
-                    'completed_at'         => now(),
+                    'completed_at' => now(),
                 ]);
+
                 return $gen;
             }
 

@@ -19,19 +19,20 @@ final class PixelforgePricing
      *  $X per 1,000,000 tokens  ≡  X micros per token,
      * the math is simply sum(tokens × rate) rounded up.
      *
-     * @param array<string,int>    $usage  e.g. ['output_tokens' => 4300, ...]
-     * @param array<string,string> $rates  e.g. ['output_tokens' => '40.00', ...]
+     * @param  array<string,int>  $usage  e.g. ['output_tokens' => 4300, ...]
+     * @param  array<string,string>  $rates  e.g. ['output_tokens' => '40.00', ...]
      */
     public function providerCost(array $usage, array $rates): int
     {
         $total = 0.0;
         foreach (self::RATE_KEYS as $key) {
             $tokens = (int) ($usage[$key] ?? 0);
-            $rate   = (float) ($rates[$key] ?? 0);
+            $rate = (float) ($rates[$key] ?? 0);
             if ($tokens > 0 && $rate > 0) {
                 $total += $tokens * $rate;
             }
         }
+
         return (int) ceil($total);
     }
 
@@ -41,6 +42,7 @@ final class PixelforgePricing
         if ($providerMicros <= 0) {
             return 0;
         }
+
         // ceil(x * 1.25) = ceil(x * 5 / 4) = (x * 5 + 3) / 4
         return intdiv($providerMicros * 5 + 3, 4);
     }
@@ -54,9 +56,10 @@ final class PixelforgePricing
     public function actual(array $usage, array $rates): array
     {
         $provider = $this->providerCost($usage, $rates);
+
         return [
             'provider_micros' => $provider,
-            'user_micros'     => $this->applyMarkup($provider),
+            'user_micros' => $this->applyMarkup($provider),
         ];
     }
 
@@ -72,16 +75,17 @@ final class PixelforgePricing
         $expectedReasoning = (int) round($expectedOutput * (float) config('pixelforge.expected_reasoning_ratio', 0.322));
 
         $usage = [
-            'input_text_tokens'  => $promptTokens,
+            'input_text_tokens' => $promptTokens,
             'input_image_tokens' => 0,
-            'output_tokens'      => $expectedOutput,
-            'reasoning_tokens'   => $expectedReasoning,
+            'output_tokens' => $expectedOutput,
+            'reasoning_tokens' => $expectedReasoning,
         ];
 
         $provider = $this->providerCost($usage, config('pixelforge.rates'));
+
         return [
             'provider_micros' => $provider,
-            'user_micros'     => $this->applyMarkup($provider),
+            'user_micros' => $this->applyMarkup($provider),
         ];
     }
 }

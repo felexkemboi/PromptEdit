@@ -23,6 +23,7 @@ class PollPendingGenerations extends Command
             ->count();
 
         $this->info("Re-queued {$count} pending generation(s)");
+
         return self::SUCCESS;
     }
 }

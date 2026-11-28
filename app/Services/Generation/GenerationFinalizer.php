@@ -21,17 +21,17 @@ final class GenerationFinalizer
 
         $cost = $this->pricing->actual($usage, $rates);
 
-        $inputText  = (int) ($usage['input_text_tokens'] ?? 0);
+        $inputText = (int) ($usage['input_text_tokens'] ?? 0);
         $inputImage = (int) ($usage['input_image_tokens'] ?? 0);
 
         $gen->update([
-            'status'               => 'succeeded',
-            'input_tokens'         => $inputText + $inputImage,
-            'output_tokens'        => (int) ($usage['output_tokens'] ?? 0),
+            'status' => 'succeeded',
+            'input_tokens' => $inputText + $inputImage,
+            'output_tokens' => (int) ($usage['output_tokens'] ?? 0),
             'provider_cost_micros' => $cost['provider_micros'],
-            'actual_cost_micros'   => $cost['user_micros'],
-            'output_image_url'     => $data['output']['image_url'] ?? null,
-            'completed_at'         => now(),
+            'actual_cost_micros' => $cost['user_micros'],
+            'output_image_url' => $data['output']['image_url'] ?? null,
+            'completed_at' => now(),
         ]);
 
         if (config('features.balances')) {
@@ -46,11 +46,11 @@ final class GenerationFinalizer
         }
 
         $gen->update([
-            'status'               => 'failed',
-            'error_message'        => $message,
+            'status' => 'failed',
+            'error_message' => $message,
             'provider_cost_micros' => 0,
-            'actual_cost_micros'   => 0,
-            'completed_at'         => now(),
+            'actual_cost_micros' => 0,
+            'completed_at' => now(),
         ]);
     }
 

@@ -32,7 +32,7 @@ final class WebhookVerifier
             return false;
         }
 
-        $expected = hash_hmac('sha256', $timestamp . '.' . $request->getContent(), $this->secret);
+        $expected = hash_hmac('sha256', $timestamp.'.'.$request->getContent(), $this->secret);
 
         return hash_equals($expected, $signature);
     }

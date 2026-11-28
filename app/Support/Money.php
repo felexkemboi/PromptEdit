@@ -30,6 +30,7 @@ final class Money
         }
         // ceil(micros * (100 + markup) / 100)
         $numerator = $micros * (100 + $markupPercent);
+
         return intdiv($numerator + 99, 100);
     }
 
@@ -47,6 +48,7 @@ final class Money
         $rateMicros = self::fromDollars($dollarsPer1k); // dollars->micros
         // tokens * rateMicros / 1000, rounded up
         $numerator = $tokens * $rateMicros;
+
         return intdiv($numerator + 999, 1000);
     }
 }

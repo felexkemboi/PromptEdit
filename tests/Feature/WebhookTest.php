@@ -25,7 +25,7 @@ class WebhookTest extends TestCase
     {
         $body = json_encode($payload);
         $timestamp = time();
-        $signature = hash_hmac('sha256', $timestamp . '.' . $body, $this->secret);
+        $signature = hash_hmac('sha256', $timestamp.'.'.$body, $this->secret);
 
         return $this->call(
             'POST',
@@ -42,6 +42,7 @@ class WebhookTest extends TestCase
     private function makeGeneration(array $overrides = []): Generation
     {
         $user = User::factory()->create();
+
         return Generation::create(array_merge([
             'user_id' => $user->id,
             'prompt' => 'test',
@@ -56,7 +57,7 @@ class WebhookTest extends TestCase
     private function succeededPayload(string $providerId = 'gen_test_123', ?string $eventId = null): array
     {
         return [
-            'id' => $eventId ?? 'evt_' . uniqid(),
+            'id' => $eventId ?? 'evt_'.uniqid(),
             'type' => 'generation.succeeded',
             'data' => [
                 'id' => $providerId,
@@ -82,7 +83,7 @@ class WebhookTest extends TestCase
     private function failedPayload(string $providerId = 'gen_test_123', ?string $eventId = null): array
     {
         return [
-            'id' => $eventId ?? 'evt_' . uniqid(),
+            'id' => $eventId ?? 'evt_'.uniqid(),
             'type' => 'generation.failed',
             'data' => [
                 'id' => $providerId,
@@ -95,7 +96,7 @@ class WebhookTest extends TestCase
     private function processingPayload(string $providerId = 'gen_test_123', ?string $eventId = null): array
     {
         return [
-            'id' => $eventId ?? 'evt_' . uniqid(),
+            'id' => $eventId ?? 'evt_'.uniqid(),
             'type' => 'generation.processing',
             'data' => [
                 'id' => $providerId,
@@ -213,7 +214,7 @@ class WebhookTest extends TestCase
             '/webhooks/pixelforge',
             [], [], [],
             [
-                'HTTP_X_PIXELFORGE_SIGNATURE' => 't=' . time() . ',v1=deadbeef',
+                'HTTP_X_PIXELFORGE_SIGNATURE' => 't='.time().',v1=deadbeef',
                 'CONTENT_TYPE' => 'application/json',
             ],
             $body
@@ -231,7 +232,7 @@ class WebhookTest extends TestCase
         $payload = $this->succeededPayload();
         $body = json_encode($payload);
         $timestamp = time() - 400;
-        $signature = hash_hmac('sha256', $timestamp . '.' . $body, $this->secret);
+        $signature = hash_hmac('sha256', $timestamp.'.'.$body, $this->secret);
 
         $response = $this->call(
             'POST',

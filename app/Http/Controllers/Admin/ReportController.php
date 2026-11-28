@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Generation;
 use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class ReportController extends Controller
@@ -17,9 +16,9 @@ class ReportController extends Controller
 
         $byDay = Generation::query()
             ->whereNotNull('completed_at')
-            ->selectRaw("DATE(completed_at) AS day")
+            ->selectRaw('DATE(completed_at) AS day')
             ->selectRaw("SUM(CASE WHEN status='succeeded' THEN actual_cost_micros ELSE 0 END) AS user_charged")
-            ->selectRaw("SUM(COALESCE(provider_cost_micros,0)) AS provider_cost")
+            ->selectRaw('SUM(COALESCE(provider_cost_micros,0)) AS provider_cost')
             ->groupByRaw('DATE(completed_at)')
             ->orderByDesc('day')
             ->limit(30)
@@ -63,7 +62,7 @@ class ReportController extends Controller
 
         $ours = Generation::query()
             ->whereNotNull('completed_at')
-            ->selectRaw("DATE(completed_at) AS day")
+            ->selectRaw('DATE(completed_at) AS day')
             ->selectRaw('SUM(COALESCE(provider_cost_micros,0)) AS total')
             ->groupByRaw('DATE(completed_at)')
             ->pluck('total', 'day')

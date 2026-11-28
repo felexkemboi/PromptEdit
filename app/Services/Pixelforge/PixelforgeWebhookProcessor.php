@@ -29,21 +29,21 @@ final class PixelforgeWebhookProcessor
         }
 
         $normalized = [
-            'usage'  => $data['usage'] ?? null,
-            'rates'  => $data['rates'] ?? null,
+            'usage' => $data['usage'] ?? null,
+            'rates' => $data['rates'] ?? null,
             'output' => isset($data['image_url'])
                 ? ['image_url' => $data['image_url']]
                 : ($data['output'] ?? null),
-            'error'  => is_string($data['error'] ?? null)
+            'error' => is_string($data['error'] ?? null)
                 ? $data['error']
                 : ($data['error']['message'] ?? null),
         ];
 
         match ($type) {
             'generation.processing' => $this->finalizer->markProcessing($gen),
-            'generation.succeeded'  => $this->finalizer->succeed($gen, $normalized),
-            'generation.failed'     => $this->finalizer->fail($gen, $normalized['error'] ?? 'Generation failed'),
-            default                 => null,
+            'generation.succeeded' => $this->finalizer->succeed($gen, $normalized),
+            'generation.failed' => $this->finalizer->fail($gen, $normalized['error'] ?? 'Generation failed'),
+            default => null,
         };
     }
 }

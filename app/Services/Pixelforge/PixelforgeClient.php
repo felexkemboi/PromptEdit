@@ -18,8 +18,8 @@ final class PixelforgeClient
     public static function fromConfig(): self
     {
         return new self(
-            (string) config("pixelforge.base_url"),
-            (string) config("pixelforge.api_key"),
+            (string) config('pixelforge.base_url'),
+            (string) config('pixelforge.api_key'),
         );
     }
 
@@ -27,15 +27,15 @@ final class PixelforgeClient
     {
         try {
             $resp = $this->request()
-                ->withHeaders(["Idempotency-Key" => $idempotencyKey])
-                ->post("/v1/generations", [
-                    "prompt"           => $input["prompt"],
-                    "size"             => $input["size"],
-                    "quality"          => $input["quality"],
-                    "reference_images" => $input["reference_image_urls"] ?? [],
+                ->withHeaders(['Idempotency-Key' => $idempotencyKey])
+                ->post('/v1/generations', [
+                    'prompt' => $input['prompt'],
+                    'size' => $input['size'],
+                    'quality' => $input['quality'],
+                    'reference_images' => $input['reference_image_urls'] ?? [],
                 ]);
         } catch (ConnectionException $e) {
-            throw new PixelforgeException("Pixelforge network error: " . $e->getMessage());
+            throw new PixelforgeException('Pixelforge network error: '.$e->getMessage());
         }
 
         if ($resp->failed()) {
@@ -43,14 +43,14 @@ final class PixelforgeClient
         }
 
         $data = $resp->json() ?? [];
-        $id = $data["id"] ?? null;
+        $id = $data['id'] ?? null;
         if (! $id) {
-            throw new PixelforgeException("Pixelforge create response missing id", $resp->status(), $data);
+            throw new PixelforgeException('Pixelforge create response missing id', $resp->status(), $data);
         }
 
         return [
-            "id"     => (string) $id,
-            "status" => (string) ($data["status"] ?? "queued"),
+            'id' => (string) $id,
+            'status' => (string) ($data['status'] ?? 'queued'),
         ];
     }
 
@@ -59,7 +59,7 @@ final class PixelforgeClient
         try {
             $resp = $this->request()->get("/v1/generations/{$providerId}");
         } catch (ConnectionException $e) {
-            throw new PixelforgeException("Pixelforge network error: " . $e->getMessage());
+            throw new PixelforgeException('Pixelforge network error: '.$e->getMessage());
         }
 
         if ($resp->failed()) {
@@ -67,26 +67,26 @@ final class PixelforgeClient
         }
 
         $body = $resp->json() ?? [];
-        $status = (string) ($body["status"] ?? "unknown");
-        if ($status === "completed") {
-            $status = "succeeded";
+        $status = (string) ($body['status'] ?? 'unknown');
+        if ($status === 'completed') {
+            $status = 'succeeded';
         }
 
         return [
-            "status" => $status,
-            "usage"  => $body["usage"] ?? null,
-            "rates"  => $body["rates"] ?? null,
-            "output" => isset($body["image_url"]) ? ["image_url" => $body["image_url"]] : null,
-            "error"  => is_string($body["error"] ?? null) ? $body["error"] : null,
+            'status' => $status,
+            'usage' => $body['usage'] ?? null,
+            'rates' => $body['rates'] ?? null,
+            'output' => isset($body['image_url']) ? ['image_url' => $body['image_url']] : null,
+            'error' => is_string($body['error'] ?? null) ? $body['error'] : null,
         ];
     }
 
     public function getUsage(array $query = []): array
     {
         try {
-            $resp = $this->request()->get("/v1/usage", $query);
+            $resp = $this->request()->get('/v1/usage', $query);
         } catch (ConnectionException $e) {
-            throw new PixelforgeException("Pixelforge network error: " . $e->getMessage());
+            throw new PixelforgeException('Pixelforge network error: '.$e->getMessage());
         }
 
         if ($resp->failed()) {
@@ -109,16 +109,18 @@ final class PixelforgeClient
                 when: function (\Throwable $e) {
                     if ($e instanceof RequestException) {
                         $status = $e->response->status();
+
                         return $status === 429 || $status >= 500;
                     }
+
                     return true;
                 },
                 throw: false,
             )
             ->beforeSending(function ($request) {
-                Log::debug("pixelforge request", [
-                    "method" => $request->method(),
-                    "url"    => $request->url(),
+                Log::debug('pixelforge request', [
+                    'method' => $request->method(),
+                    'url' => $request->url(),
                 ]);
             });
     }
