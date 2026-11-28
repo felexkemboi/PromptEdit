@@ -10,6 +10,7 @@ use App\Services\Pixelforge\PixelforgeException;
 use App\Services\PixelforgePricing;
 use App\Services\TokenEstimator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class GenerationService
 {
@@ -38,7 +39,7 @@ final class GenerationService
             ]);
 
             try {
-                $resp = $this->client->createGeneration($input, "gen-{$gen->id}");
+                $resp = $this->client->createGeneration($input, "gen-{$gen->id}-" . Str::uuid());
                 $gen->update(['provider_request_id' => $resp['id']]);
             } catch (PixelforgeException $e) {
                 $gen->update([
