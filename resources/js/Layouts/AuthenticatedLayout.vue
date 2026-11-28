@@ -155,6 +155,18 @@ const showingNavigationDropdown = ref(false);
                         >
                             Dashboard
                         </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            :href="route('generate.index')"
+                            :active="route().current('generate.*')"
+                        >
+                            Generate
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            :href="route('history.index')"
+                            :active="route().current('history.*')"
+                        >
+                            History
+                        </ResponsiveNavLink>
                     </div>
 
                     <!-- Responsive Settings Options -->
